@@ -1,6 +1,5 @@
 import json
 import os
-import time
 from typing import List
 
 from python_search.configuration.loader import ConfigurationLoader
@@ -42,7 +41,7 @@ class EntriesLoader:
 
         return json.dumps(result)
 
-    # Fields copied verbatim into the rich dump consumed by the Rust launcher.
+    # Fields copied verbatim into the records print_entries hands the Rust launcher.
     DUMP_PASSTHROUGH_FIELDS = (
         "tags",
         "created_at",
@@ -61,35 +60,10 @@ class EntriesLoader:
         "new-window-non-cli",
     )
 
-    DEFAULT_DUMP_PATH = os.path.expanduser("~/.python_search/data/entries.json")
-
-    @staticmethod
-    def dump_entries(path: str = None) -> str:
-        """
-        Write a rich, machine readable dump of all entries for external consumers (the Rust launcher).
-
-        Unlike load_entries_as_json this keeps the full attribute bag, not only the type and content.
-        The write is atomic so a reader never observes a partial file.
-        """
-        path = path or EntriesLoader.DEFAULT_DUMP_PATH
-        records = EntriesLoader.entries_records()
-
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp_path = f"{path}.tmp.{os.getpid()}"
-        with open(tmp_path, "w") as f:
-            json.dump(records, f, ensure_ascii=False)
-        os.replace(tmp_path, path)
-
-        EntriesLoader._write_dump_metadata(path)
-
-        print(f"Dumped {len(records)} entries to {path}")
-        return path
-
     @staticmethod
     def print_entries() -> None:
         """
-        Write the same records as dump_entries to stdout, so the Rust launcher gets them straight from
-        the entries functions instead of a file on disk.
+        Write every entry as rich, machine readable JSON to stdout, for the Rust launcher.
 
         Anything the entries modules print while loading is sent to stderr so stdout stays valid JSON.
         """
@@ -104,7 +78,7 @@ class EntriesLoader:
 
     @staticmethod
     def entries_records() -> List[dict]:
-        """The rich, machine readable form of every entry, shared by dump_entries and print_entries."""
+        """The rich, machine readable form of every entry, printed by print_entries."""
         entries = ConfigurationLoader().load_entries()
 
         records = []
@@ -132,41 +106,6 @@ class EntriesLoader:
         if isinstance(value, dict):
             return {str(k): EntriesLoader._jsonable(v) for k, v in value.items()}
         return str(value)
-
-    @staticmethod
-    def _write_dump_metadata(dump_path: str) -> None:
-        """
-        Record the newest mtime across the entries sources so a reader can tell whether the dump is stale.
-        """
-        root = os.path.abspath(ConfigurationLoader().get_entries_project_root())
-        newest = 0.0
-        for source in EntriesLoader.entries_source_files(root):
-            try:
-                newest = max(newest, os.path.getmtime(source))
-            except OSError:
-                continue
-
-        metadata = {
-            "entries_project_root": root,
-            "newest_source_mtime": newest,
-            "dumped_at": time.time(),
-        }
-        with open(f"{dump_path}.meta", "w") as f:
-            json.dump(metadata, f)
-
-    @staticmethod
-    def entries_source_files(root: str = None):
-        """Every Python file the entries database is built from."""
-        root = root or os.path.abspath(ConfigurationLoader().get_entries_project_root())
-        main = os.path.join(root, "entries_main.py")
-        if os.path.exists(main):
-            yield main
-        for folder, _, filenames in os.walk(os.path.join(root, "entries")):
-            if "__pycache__" in folder:
-                continue
-            for filename in filenames:
-                if filename.endswith(".py"):
-                    yield os.path.join(folder, filename)
 
     @staticmethod
     def load_all_entries() -> List[Entry]:

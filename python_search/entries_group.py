@@ -8,7 +8,6 @@ class EntriesGroup:
     Main _configuration of the application. Customers are supposed to pass their own
     """
 
-    # the location of the dumped index
     commands: dict = {}
 
     def aggregate_commands(self, commands_classes):

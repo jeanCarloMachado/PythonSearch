@@ -1,10 +1,8 @@
 use crate::bm25::{truncate_chars, Bm25};
 use crate::entry::Entry;
 use crate::usage::UsageStats;
-use anyhow::{Context, Result};
 use nucleo_matcher::pattern::{CaseMatching, Normalization, Pattern};
 use nucleo_matcher::{Config, Matcher, Utf32String};
-use std::path::Path;
 
 /// How many results the UI is ever willing to show. Everything beyond this is discarded during
 /// ranking rather than sorted.
@@ -77,14 +75,6 @@ pub struct Index {
 }
 
 impl Index {
-    pub fn load(path: &Path) -> Result<Self> {
-        let contents = std::fs::read_to_string(path)
-            .with_context(|| format!("could not read entries dump at {}", path.display()))?;
-        let entries: Vec<Entry> = serde_json::from_str(&contents)
-            .with_context(|| format!("malformed entries dump at {}", path.display()))?;
-        Ok(Self::from_entries(entries))
-    }
-
     pub fn from_entries(entries: Vec<Entry>) -> Self {
         let haystacks = entries
             .iter()

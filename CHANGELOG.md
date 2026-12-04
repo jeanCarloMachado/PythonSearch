@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-04
+
+### Removed
+- The `entries.json` dump: `EntriesLoader.dump_entries` and its `.meta` file, the Rust `paths::entries_dump()` / `entries_dump_meta()` and `Index::load`, the dump step in `rust/install.sh`, and the unused parquet `entries_dump` paths in `DataConfig`. Nothing read it since the launcher loads entries through `print_entries` at daemon start and on reload (Ctrl+R / `ps_ui reload`). The search benchmark now loads entries through `print_entries` too.
+
 ## 2026-11-24
 
 ### Changed

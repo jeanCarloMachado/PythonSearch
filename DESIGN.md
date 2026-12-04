@@ -22,5 +22,6 @@ graph LR
 ## Entries
 
 The launcher reads the database: `entries_main.py` in the entries project, which is
-executable Python. The native launcher consumes a JSON dump of it
-(`python_search _entries_loader dump_entries`) rather than importing Python on every launch.
+executable Python. The native launcher loads it once into memory, from the JSON printed by
+`python_search _entries_loader print_entries`, at daemon start and on reload (Ctrl+R / `ps_ui reload`),
+rather than importing Python on every launch.

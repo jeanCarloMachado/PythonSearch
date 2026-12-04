@@ -7,15 +7,6 @@ pub fn data_dir() -> PathBuf {
         .join(".python_search/data")
 }
 
-/// The rich entries dump written by `python_search _entries_loader dump_entries`.
-pub fn entries_dump() -> PathBuf {
-    data_dir().join("entries.json")
-}
-
-pub fn entries_dump_meta() -> PathBuf {
-    data_dir().join("entries.json.meta")
-}
-
 /// One JSON file per executed entry, written by both the Python side and this launcher.
 pub fn searches_performed_dir() -> PathBuf {
     data_dir().join("searches_performed")

@@ -22,9 +22,6 @@ install -m 0755 "$HERE/target/release/register_new_rust" "$INSTALL_DIR/register_
 BIN_DIR="$(dirname "$(command -v run_key)")"
 echo "==> PythonSearch binaries: $BIN_DIR"
 
-echo "==> Generating the entries dump"
-"$BIN_DIR/python_search" _entries_loader dump_entries
-
 echo "==> Writing $PLIST"
 mkdir -p "$HOME/Library/LaunchAgents"
 sed -e "s|__BINARY__|$INSTALL_DIR/ps_ui|g" \
