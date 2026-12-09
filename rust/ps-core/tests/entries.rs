@@ -27,8 +27,8 @@ fn shortcut_hint_comes_from_either_field() {
 
     let entries = parse_entries(json.as_bytes()).unwrap();
 
-    assert_eq!(entries[0].shortcut(), Some("⌥M"));
-    assert_eq!(entries[1].shortcut(), Some("capslock"));
+    assert_eq!(entries[0].shortcut().as_deref(), Some("⌥M  ⌘⇧M"));
+    assert_eq!(entries[1].shortcut().as_deref(), Some("capslock"));
     assert_eq!(entries[2].shortcut(), None);
 }
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-09
+
+### Changed
+- Rust launcher rows show every shortcut bound on the current platform (including `shortcut(s)_mac` / `shortcut(s)_linux`), not just the first one. `EntriesLoader` resolves them into a `shortcuts` list via `entry_shortcuts`.
+
 ## 2026-12-04
 
 ### Removed

@@ -83,12 +83,15 @@ impl Entry {
         Some((days_from_civil(year, month, day) * 86_400) as f64)
     }
 
-    /// The shortcut glyphs to show as a hint on the row, if the entry has one bound.
-    pub fn shortcut(&self) -> Option<&str> {
-        self.shortcuts
-            .first()
-            .map(String::as_str)
-            .or(self.shortcut.as_deref())
+    /// Every shortcut glyph bound to the entry, joined for the row hint, if it has any.
+    pub fn shortcut(&self) -> Option<String> {
+        let mut all: Vec<&str> = self.shortcuts.iter().map(String::as_str).collect();
+        if let Some(single) = self.shortcut.as_deref() {
+            if !all.contains(&single) {
+                all.push(single);
+            }
+        }
+        (!all.is_empty()).then(|| all.join("  "))
     }
 }
 

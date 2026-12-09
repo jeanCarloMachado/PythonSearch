@@ -4,6 +4,7 @@ from typing import List
 
 from python_search.configuration.loader import ConfigurationLoader
 from python_search.core_entities import Entry
+from python_search.shortcut.shortcuts import entry_shortcuts
 
 
 class EntriesLoader:
@@ -93,6 +94,11 @@ class EntriesLoader:
                 for field in EntriesLoader.DUMP_PASSTHROUGH_FIELDS:
                     if field in value:
                         record[field.replace("-", "_")] = EntriesLoader._jsonable(value[field])
+                # The launcher shows every shortcut bound on this platform, including
+                # shortcut_mac/shortcuts_mac (or the linux variants), resolved here in one list.
+                shortcuts = entry_shortcuts(value)
+                if shortcuts:
+                    record["shortcuts"] = shortcuts
             records.append(record)
         return records
 

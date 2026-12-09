@@ -411,7 +411,7 @@ impl Launcher {
         if let Some(shortcut) = entry.shortcut() {
             let font = TextStyle::Name(text::CHIP.into()).resolve(ui.style());
             let galley = painter.layout_no_wrap(
-                shortcut.to_string(),
+                shortcut,
                 font,
                 if selected {
                     Color32::from_rgba_unmultiplied(0xFF, 0xFF, 0xFF, 0xCC)

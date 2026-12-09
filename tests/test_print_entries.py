@@ -36,7 +36,16 @@ def test_print_entries_writes_records_as_json(capsys):
 def test_print_entries_keeps_loading_output_off_stdout(capsys):
     captured = _print_entries({"note": {"snippet": "hello"}}, capsys, noise="Loaded 1 keys")
 
-    assert json.loads(captured.out) == [
-        {"key": "note", "type": "snippet", "content": "hello"}
-    ]
+    assert json.loads(captured.out) == [{"key": "note", "type": "snippet", "content": "hello"}]
     assert "Loaded 1 keys" in captured.err
+
+
+def test_print_entries_resolves_platform_shortcuts(capsys):
+    with patch("python_search.shortcut.shortcuts.current_platform", return_value="mac"):
+        captured = _print_entries(
+            {"edit": {"cmd": "nvim", "shortcut": "⌥E", "shortcut_mac": "⌘⇧E", "shortcut_linux": "⌃E"}},
+            capsys,
+        )
+
+    records = {record["key"]: record for record in json.loads(captured.out)}
+    assert records["edit"]["shortcuts"] == ["⌥E", "⌘⇧E"]
