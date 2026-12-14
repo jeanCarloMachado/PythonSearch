@@ -256,11 +256,15 @@ fn center_on_active_screen_now(handle: RawWindowHandle, width: f64, height: f64)
         - (visible.size.height * VERTICAL_POSITION)
         - height;
 
-    window.setFrame_display(
-        NSRect::new(NSPoint::new(x, y), NSSize::new(width, height)),
-        true,
-    );
+    let frame = NSRect::new(NSPoint::new(x, y), NSSize::new(width, height));
+    window.setFrame_display(frame, true);
 
+    // Child windows follow a parent that moves but not one that resizes. Without this the opaque
+    // backdrop keeps its old height when the result list shrinks, and shows as an empty grey panel
+    // where the rows used to be.
+    if let Some(backdrop) = backdrop_window() {
+        backdrop.setFrame_display(frame, true);
+    }
 }
 
 /// Position a window dead-centre on the primary screen, ignoring the mouse. Used by satellite

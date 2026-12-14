@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-12
+
+### Added
+- The Rust launcher has a detail pane to the right of the result list. It shows the selected entry's type, the full key, the whole content (every line, wrapped on words: plain text for snippets, links and files, a compact code block for commands and code); a URL is a link: clicking it opens it, like Enter and, below a hairline, the description, shortcuts, tags, creation date and run count with when it last ran. The window keeps its size: the list takes the left 430 pt and the pane the rest. When few entries match and the pane is short, details are dropped from the end until they fit.
+- `karabiner_base.json`: ⌘⇧H / ⌘⇧L send ⌃⌥← / ⌃⌥→, Magnet's left-half and right-half window shortcuts.
+
+### Fixed
+- An empty grey panel no longer shows where the result rows used to be after the list shrinks (fewer or no matches). `center_on_active_screen` resized the panel but not its vibrancy backdrop window, which AppKit does not resize along with its parent; it now resizes both.
+- `notify_output` entries no longer show a second, empty "(no output)" notification next to the real one.
+
+### Changed
+- `print_entries` keeps newlines in entry content, so the detail pane shows multi-line values line by line, wrapped on words. Launcher rows still show the content on one line, with its lines run together.
+- Command notifications use the entry name as their title. A failed command's title starts with "Failed:" and its body is just the last output line, or "exit code N" if there is no output. Blank lines are removed from the output.
+
 ## 2026-12-09
 
 ### Changed

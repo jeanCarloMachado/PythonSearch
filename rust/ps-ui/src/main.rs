@@ -554,9 +554,11 @@ fn search(query: &str) -> Result<()> {
     Ok(())
 }
 
+/// One line of at most `width` characters: a multi-line value's lines are run together first.
 fn truncate(value: &str, width: usize) -> String {
+    let value = value.split('\n').map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("  ");
     if value.chars().count() <= width {
-        return value.to_string();
+        return value;
     }
     let kept: String = value.chars().take(width.saturating_sub(1)).collect();
     format!("{kept}…")

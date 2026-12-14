@@ -49,3 +49,10 @@ def test_print_entries_resolves_platform_shortcuts(capsys):
 
     records = {record["key"]: record for record in json.loads(captured.out)}
     assert records["edit"]["shortcuts"] == ["⌥E", "⌘⇧E"]
+
+
+def test_print_entries_keeps_new_lines_in_content(capsys):
+    captured = _print_entries({"address": {"snippet": "line one\nline two"}}, capsys)
+
+    records = json.loads(captured.out)
+    assert records[0]["content"] == "line one\nline two"

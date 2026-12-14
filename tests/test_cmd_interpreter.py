@@ -11,6 +11,7 @@ behavior and the invariants it depends on:
   lives in a separate Terminal window we never capture.
 """
 
+import subprocess
 from unittest.mock import MagicMock
 
 import pytest
@@ -118,6 +119,87 @@ def test_execute_wraps_plain_cmd_with_notifications(monkeypatch):
     assert "( echo hi )" in executed_cmd
     assert popen.call_args.kwargs["shell"] is True
     assert popen.call_args.kwargs["start_new_session"] is True
+
+
+def test_execute_does_not_double_notify_notify_output_entries(monkeypatch):
+    popen = MagicMock(return_value=MagicMock(pid=789))
+    monkeypatch.setattr("python_search.interpreter.cmd.subprocess.Popen", popen)
+
+    interp = CmdInterpreter({"cmd": "echo hi", "notify_output": True})
+    interp._execute("echo hi")
+
+    # _try_to_notify_output already handles the notification; a second
+    # wrapper would show an extra empty "(no output)" popup
+    assert popen.call_args[0][0] == "echo hi"
+
+
+def _run_notify_output(monkeypatch, tmp_path, cmd, entry_name=None):
+    """Run a notify_output entry with a fake notify-send; return what it showed."""
+    monkeypatch.setattr("python_search.environment.is_mac", lambda: False)
+    log = tmp_path / "notifications.log"
+    fake_notify = tmp_path / "notify-send"
+    # called as: notify-send -u <urgency> <title> <body>
+    fake_notify.write_text(f'#!/bin/sh\nprintf "%s\\n---\\n%s" "$3" "$4" > {log}\n')
+    fake_notify.chmod(0o755)
+
+    context = MagicMock(get_input=MagicMock(return_value=entry_name))
+    interp = CmdInterpreter({"cmd": cmd, "notify_output": True}, context)
+    subprocess.run(
+        interp._try_to_notify_output(interp.cmd["cmd"]),
+        shell=True,
+        env={"PATH": f"{tmp_path}:/usr/bin:/bin"},
+        check=False,
+    )
+    if not log.exists():
+        return None
+    title, body = log.read_text().split("\n---\n")
+    return title, body
+
+
+def test_notify_output_failure_shows_entry_name_and_only_the_error_line(
+    monkeypatch, tmp_path
+):
+    shown = _run_notify_output(
+        monkeypatch,
+        tmp_path,
+        "echo 'some noise'; echo; echo 'Jira token expired, task not created.' >&2; exit 1",
+        entry_name="create task in jira",
+    )
+
+    assert shown == (
+        "Failed: create task in jira",
+        "Jira token expired, task not created.",
+    )
+
+
+def test_notify_output_failure_without_output_shows_exit_code(monkeypatch, tmp_path):
+    shown = _run_notify_output(monkeypatch, tmp_path, "exit 3", entry_name="x")
+
+    assert shown == ("Failed: x", "exit code 3")
+
+
+def test_notify_output_success_shows_output_without_blank_lines(
+    monkeypatch, tmp_path
+):
+    shown = _run_notify_output(
+        monkeypatch,
+        tmp_path,
+        "echo 'Task created: JEAN-1'; echo; echo 'https://jira/JEAN-1'",
+        entry_name="create task in jira",
+    )
+
+    assert shown == ("create task in jira", "Task created: JEAN-1\nhttps://jira/JEAN-1")
+
+
+def test_notify_output_success_without_output_sends_nothing(monkeypatch, tmp_path):
+    # e.g. a cancelled input prompt
+    assert _run_notify_output(monkeypatch, tmp_path, "true", entry_name="x") is None
+
+
+def test_notify_output_title_falls_back_without_entry_name(monkeypatch, tmp_path):
+    shown = _run_notify_output(monkeypatch, tmp_path, "echo hi")
+
+    assert shown == ("Python Search", "hi")
 
 
 def test_execute_leaves_terminal_wrapped_cmd_untouched(monkeypatch):

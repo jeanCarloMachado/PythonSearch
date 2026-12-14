@@ -151,7 +151,7 @@ impl Launcher {
             false
         } else {
             self.separator(ui);
-            let activated = self.result_rows(ui);
+            let activated = self.body(ui);
             self.separator(ui);
             self.hint_row(ui);
             activated
@@ -259,6 +259,213 @@ impl Launcher {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_secs_f64(until_next_edge.max(0.01)));
         }
+    }
+
+    /// The result list on the left and the selected entry's detail pane on the right, split by a
+    /// vertical hairline. Returns true when a row was double-clicked.
+    fn body(&mut self, ui: &mut Ui) -> bool {
+        let (rect, _) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width(), Metrics::body_height(self.visible_rows())),
+            egui::Sense::hover(),
+        );
+        let list_rect = Rect::from_min_size(rect.min, egui::vec2(Metrics::LIST_WIDTH, rect.height()));
+        let divider_x = list_rect.right() + 0.5;
+        let detail_rect = Rect::from_min_max(egui::pos2(list_rect.right() + 1.0, rect.top()), rect.max);
+
+        let activated = ui
+            .scope_builder(egui::UiBuilder::new().max_rect(list_rect), |ui| self.result_rows(ui))
+            .inner;
+        ui.painter().vline(
+            divider_x,
+            rect.y_range(),
+            Stroke::new(1.0, self.palette.separator),
+        );
+        let link_clicked = self.detail_pane(ui, detail_rect);
+        activated || link_clicked
+    }
+
+    /// The selected entry in full: its key, the whole content (every line, wrapped) and the details
+    /// a row has no room for. Returns true when the user clicked a URL entry's link, which runs the
+    /// entry just like Enter.
+    fn detail_pane(&self, ui: &Ui, rect: Rect) -> bool {
+        let Some(m) = self.matches.get(self.selected) else {
+            return false;
+        };
+        let mut link_clicked = false;
+        let entry = self.index.entry(m.index);
+        let painter = ui.painter().with_clip_rect(rect);
+        let inner = rect.shrink2(egui::vec2(Metrics::DETAIL_PADDING, 12.0));
+        let width = inner.width();
+        let mut y = inner.top();
+
+        // Header: the type chip, then the key wrapped onto up to three lines.
+        let type_color = self.palette.type_color(entry.entry_type);
+        let chip_font = TextStyle::Name(text::CHIP.into()).resolve(ui.style());
+        let chip_galley = painter.layout_no_wrap(entry.entry_type.label().to_string(), chip_font, type_color);
+        let chip_rect = Rect::from_min_size(
+            egui::pos2(inner.left(), y),
+            egui::vec2(chip_galley.size().x + 14.0, 18.0),
+        );
+        painter.rect_filled(chip_rect, CornerRadius::same(5), type_color.gamma_multiply(0.16));
+        painter.galley(
+            egui::pos2(chip_rect.left() + 7.0, chip_rect.center().y - chip_galley.size().y / 2.0),
+            chip_galley,
+            Color32::WHITE,
+        );
+        y = chip_rect.bottom() + 8.0;
+
+        let key_font = TextStyle::Name(text::KEY.into()).resolve(ui.style());
+        let key_galley = painter.layout_job(wrapped_job(&entry.key, key_font, self.palette.text, width, 3));
+        let key_height = key_galley.size().y;
+        painter.galley(egui::pos2(inner.left(), y), key_galley, Color32::WHITE);
+        y += key_height + 10.0;
+
+        // Details, pinned to the bottom of the pane under a hairline, so the content gets whatever
+        // is left between. When few rows match the pane is short: drop details from the end until
+        // they fit.
+        let hint_font = TextStyle::Name(text::HINT.into()).resolve(ui.style());
+        let value_font = TextStyle::Name(text::CONTENT.into()).resolve(ui.style());
+        let label_width = 70.0;
+        let row_gap = 5.0;
+        let rule_gap = 10.0;
+        let mut detail_galleys: Vec<_> = self
+            .detail_lines(entry)
+            .into_iter()
+            .map(|(label, value)| {
+                let label = painter.layout_no_wrap(label.to_string(), hint_font.clone(), self.palette.text_faint);
+                let value = painter.layout_job(wrapped_job(
+                    &value,
+                    value_font.clone(),
+                    self.palette.text_dim,
+                    width - label_width,
+                    2,
+                ));
+                (label, value)
+            })
+            .collect();
+        let height_of = |galleys: &[(std::sync::Arc<egui::Galley>, std::sync::Arc<egui::Galley>)]| -> f32 {
+            if galleys.is_empty() {
+                return 0.0;
+            }
+            rule_gap + galleys.iter().map(|(_, value)| value.size().y + row_gap).sum::<f32>() - row_gap
+        };
+        while !detail_galleys.is_empty() && y + height_of(&detail_galleys) > inner.bottom() {
+            detail_galleys.pop();
+        }
+        let details_top = inner.bottom() - height_of(&detail_galleys);
+
+        // Content: every line of the value, wrapped on words, cut off with an ellipsis where the
+        // details begin. Prose and links read as text; commands and code sit in a code block that
+        // hugs them, so the pane never shows a large empty box.
+        let content = entry.content.trim();
+        let content_bottom = details_top - if detail_galleys.is_empty() { 0.0 } else { 12.0 };
+        let is_code = matches!(entry.entry_type, ps_core::EntryType::CliCmd | ps_core::EntryType::Callable);
+        if content.is_empty() {
+            painter.text(
+                egui::pos2(inner.left(), y),
+                Align2::LEFT_TOP,
+                "No content",
+                value_font.clone(),
+                self.palette.text_faint,
+            );
+        } else if is_code {
+            let mono = TextStyle::Name(text::DETAIL_CONTENT.into()).resolve(ui.style());
+            let padding = egui::vec2(10.0, 8.0);
+            let line_height = mono.size * 1.45;
+            let available = content_bottom - y - 2.0 * padding.y;
+            if available >= line_height {
+                let rows = (available / line_height).floor() as usize;
+                let galley = painter.layout_job(paragraph_job(
+                    content,
+                    mono,
+                    self.palette.text,
+                    width - 2.0 * padding.x,
+                    rows,
+                    line_height,
+                ));
+                let block = Rect::from_min_size(
+                    egui::pos2(inner.left(), y),
+                    egui::vec2(width, galley.size().y + 2.0 * padding.y),
+                );
+                painter.rect(
+                    block,
+                    CornerRadius::same(6),
+                    self.palette.chip_bg,
+                    Stroke::new(1.0, self.palette.separator),
+                    egui::StrokeKind::Inside,
+                );
+                painter.galley(block.min + padding, galley, Color32::WHITE);
+            }
+        } else {
+            let line_height = value_font.size * 1.5;
+            let available = content_bottom - y;
+            if available >= line_height {
+                let rows = (available / line_height).floor() as usize;
+                let origin = egui::pos2(inner.left(), y);
+                let is_link = entry.entry_type == ps_core::EntryType::Url;
+                let color = if is_link { self.palette.accent } else { self.palette.text };
+                let layout = |underline: bool| {
+                    let mut job = paragraph_job(content, value_font.clone(), color, width, rows, line_height);
+                    if underline {
+                        job.sections[0].format.underline = Stroke::new(1.0, color);
+                    }
+                    painter.layout_job(job)
+                };
+                let mut galley = layout(false);
+                if is_link {
+                    // A URL is a link: clicking it opens it, through the entry like Enter does.
+                    let link_rect = Rect::from_min_size(origin, galley.size());
+                    let response = ui.interact(link_rect, ui.id().with("detail_link"), egui::Sense::click());
+                    if response.hovered() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                        galley = layout(true);
+                    }
+                    link_clicked = response.clicked();
+                }
+                painter.galley(origin, galley, Color32::WHITE);
+            }
+        }
+
+        if !detail_galleys.is_empty() {
+            painter.hline(
+                inner.x_range(),
+                details_top - 0.5,
+                Stroke::new(1.0, self.palette.separator),
+            );
+            let mut detail_y = details_top + rule_gap;
+            for (label, value) in detail_galleys {
+                let value_height = value.size().y;
+                painter.galley(egui::pos2(inner.left(), detail_y + 1.0), label, Color32::WHITE);
+                painter.galley(egui::pos2(inner.left() + label_width, detail_y), value, Color32::WHITE);
+                detail_y += value_height + row_gap;
+            }
+        }
+        link_clicked
+    }
+
+    /// The label/value pairs shown under the content: only those the entry actually has.
+    fn detail_lines(&self, entry: &ps_core::Entry) -> Vec<(&'static str, String)> {
+        let mut lines = Vec::new();
+        if let Some(description) = entry.description.as_deref().filter(|d| !d.trim().is_empty()) {
+            lines.push(("Description", description.trim().to_string()));
+        }
+        if let Some(shortcut) = entry.shortcut() {
+            lines.push(("Shortcut", shortcut));
+        }
+        if !entry.tags.is_empty() {
+            lines.push(("Tags", entry.tags.join(", ")));
+        }
+        if let Some(date) = entry.created_at.as_deref().and_then(|c| c.get(..10)) {
+            lines.push(("Created", date.to_string()));
+        }
+        match self.index.usage(&entry.key) {
+            Some(usage) if usage.count > 0 => {
+                let ago = relative_time(ps_core::usage::now() - usage.last_used);
+                lines.push(("Runs", format!("{} · last {ago}", usage.count)));
+            }
+            _ => lines.push(("Runs", "never".to_string())),
+        }
+        lines
     }
 
     /// Returns true when a row was double-clicked, which runs it just like Enter.
@@ -443,12 +650,12 @@ impl Launcher {
         let content = entry.display_content();
         if text_width > 30.0 && !content.is_empty() {
             let font = TextStyle::Name(text::CONTENT.into()).resolve(ui.style());
-            // Only the first line: a multi line snippet would otherwise render as one run-on line.
-            let first_line = content.lines().next().unwrap_or("");
+            // One line: the lines of a multi line value run together, the detail pane shows them apart.
+            let flat = content.split('\n').map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("  ");
             let mut galley =
-                painter.layout_no_wrap(first_line.to_string(), font.clone(), self.palette.content_on(selected));
+                painter.layout_no_wrap(flat.clone(), font.clone(), self.palette.content_on(selected));
             if galley.size().x > text_width {
-                let truncated = truncate_to_width(ui, first_line, &font, text_width);
+                let truncated = truncate_to_width(ui, &flat, &font, text_width);
                 galley = painter.layout_no_wrap(truncated, font, self.palette.content_on(selected));
             }
             painter.galley(egui::pos2(cursor_x, mid + 3.0), galley, Color32::WHITE);
@@ -877,6 +1084,54 @@ fn truncate_to_width(ui: &Ui, value: &str, font: &egui::FontId, max_width: f32) 
     }
 
     value.chars().take(low).chain(std::iter::once('…')).collect()
+}
+
+/// A single-colour layout that keeps the value's own line breaks, wraps on word boundaries at
+/// `max_width` (splitting only a word too long for a line) and stops after `max_rows`, ending in an
+/// ellipsis when it had to cut.
+fn wrapped_job(value: &str, font: egui::FontId, color: Color32, max_width: f32, max_rows: usize) -> LayoutJob {
+    let mut job = LayoutJob::simple(value.to_string(), font, color, max_width.max(1.0));
+    job.wrap.max_rows = max_rows;
+    job
+}
+
+/// "just now", "5 min ago", "3 h ago", "12 d ago" — how long ago something happened.
+fn relative_time(seconds: f64) -> String {
+    let seconds = seconds.max(0.0);
+    match seconds {
+        s if s < 60.0 => "just now".to_string(),
+        s if s < 3600.0 => format!("{} min ago", (s / 60.0) as u64),
+        s if s < 86_400.0 => format!("{} h ago", (s / 3600.0) as u64),
+        s if s < 60.0 * 86_400.0 => format!("{} d ago", (s / 86_400.0) as u64),
+        s if s < 730.0 * 86_400.0 => format!("{} mo ago", (s / (30.0 * 86_400.0)) as u64),
+        s => format!("{} y ago", (s / (365.0 * 86_400.0)) as u64),
+    }
+}
+
+/// Like [`wrapped_job`], with explicit line spacing for multi-line text that should read as a
+/// paragraph rather than a dense block.
+fn paragraph_job(
+    value: &str,
+    font: egui::FontId,
+    color: Color32,
+    max_width: f32,
+    max_rows: usize,
+    line_height: f32,
+) -> LayoutJob {
+    let mut job = LayoutJob::default();
+    job.append(
+        value,
+        0.0,
+        TextFormat {
+            font_id: font,
+            color,
+            line_height: Some(line_height),
+            ..Default::default()
+        },
+    );
+    job.wrap.max_width = max_width.max(1.0);
+    job.wrap.max_rows = max_rows;
+    job
 }
 
 // Silence unused-import warnings for items kept for readability of the layout code.

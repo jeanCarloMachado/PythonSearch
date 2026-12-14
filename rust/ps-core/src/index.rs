@@ -149,6 +149,11 @@ impl Index {
         &self.entries[index]
     }
 
+    /// How often and when an entry was run, if it ever was.
+    pub fn usage(&self, key: &str) -> Option<crate::usage::KeyUsage> {
+        self.usage.get(key)
+    }
+
     pub fn entries(&self) -> &[Entry] {
         &self.entries
     }

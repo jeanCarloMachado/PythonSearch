@@ -95,13 +95,22 @@ class CmdInterpreter(BaseInterpreter):
         else:
             notify = 'notify-send -u "$urgency" "$title" "$output"'
 
+        # Title: the entry name. Body: on failure only the last non-empty output
+        # line (where a CLI puts its error), since a notification shows just a
+        # line or two; on success the output without blank lines.
         return (
-            f'output="$( ( {cmd} ) 2>&1 )"; status=$?; '
-            'title="Python Search"; urgency=normal; '
-            'if [ "$status" -ne 0 ]; then title="Python Search: command failed ($status)"; urgency=critical; '
-            'output="$(printf "%s" "$output" | tail -n 5)"; fi; '
+            f'output="$( ( {cmd} ) 2>&1 )"; rc=$?; '
+            f"title={shlex.quote(self._notification_title())}; urgency=normal; "
+            "output=\"$(printf '%s\\n' \"$output\" | grep -v '^[[:space:]]*$')\"; "
+            'if [ "$rc" -ne 0 ]; then title="Failed: $title"; urgency=critical; '
+            'output="$(printf \'%s\\n\' "$output" | tail -n 1)"; '
+            '[ -z "$output" ] && output="exit code $rc"; fi; '
             f'[ -n "$output" ] && {notify}'
         )
+
+    def _notification_title(self):
+        entry_name = self.context.get_input() if self.context else None
+        return entry_name or "Python Search"
 
     def _get_window_title(self):
         if "window_title" in self.cmd:
@@ -146,7 +155,10 @@ class CmdInterpreter(BaseInterpreter):
         # outlives this process (that's the whole point of detaching it), so
         # it's the only thing that can safely wait for its own completion.
         wrapped_in_terminal = WRAP_IN_TERMINAL in self.cmd
-        if not wrapped_in_terminal:
+        # notify_output entries already notify (success and failure) via
+        # _try_to_notify_output; wrapping again would pop a second, empty
+        # "(no output)" notification next to the real one.
+        if not wrapped_in_terminal and not self.cmd.get("notify_output"):
             cmd = self._wrap_with_notifications(cmd)
 
         p = subprocess.Popen(

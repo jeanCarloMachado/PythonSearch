@@ -8,6 +8,8 @@ pub mod text {
     pub const CONTENT: &str = "content";
     pub const CHIP: &str = "chip";
     pub const HINT: &str = "hint";
+    /// The selected entry's content in the detail pane.
+    pub const DETAIL_CONTENT: &str = "detail_content";
 }
 
 pub struct Palette {
@@ -126,6 +128,11 @@ pub struct Metrics;
 
 impl Metrics {
     pub const WINDOW_WIDTH: f32 = 720.0;
+    /// The result list on the left. The detail pane takes the rest of the window width, so the
+    /// panel keeps the footprint it had before the pane existed.
+    pub const LIST_WIDTH: f32 = 430.0;
+    /// Inner padding of the detail pane, tighter than the rows' since the pane is narrow.
+    pub const DETAIL_PADDING: f32 = 16.0;
     pub const QUERY_ROW_HEIGHT: f32 = 68.0;
     /// Two lines: the key, and the content beneath it.
     pub const ROW_HEIGHT: f32 = 54.0;
@@ -133,6 +140,10 @@ impl Metrics {
     pub const SIDE_PADDING: f32 = 22.0;
     pub const CORNER_RADIUS: f32 = 14.0;
     pub const MAX_VISIBLE_ROWS: usize = 8;
+    /// Height of the area below the query row that holds the list and the detail pane.
+    pub fn body_height(visible_rows: usize) -> f32 {
+        visible_rows as f32 * Self::ROW_HEIGHT
+    }
 
     /// Total window height for a given number of visible rows.
     pub fn window_height(visible_rows: usize) -> f32 {
@@ -140,7 +151,7 @@ impl Metrics {
             return Self::QUERY_ROW_HEIGHT;
         }
         Self::QUERY_ROW_HEIGHT
-            + visible_rows as f32 * Self::ROW_HEIGHT
+            + Self::body_height(visible_rows)
             + Self::HINT_ROW_HEIGHT
             + 8.0
     }
@@ -233,6 +244,10 @@ pub fn install(ctx: &egui::Context) {
         (
             TextStyle::Name(text::HINT.into()),
             FontId::new(11.0, FontFamily::Proportional),
+        ),
+        (
+            TextStyle::Name(text::DETAIL_CONTENT.into()),
+            FontId::new(11.5, FontFamily::Monospace),
         ),
         (TextStyle::Body, FontId::new(14.0, FontFamily::Proportional)),
     ]

@@ -88,7 +88,9 @@ class EntriesLoader:
             record = {
                 "key": key,
                 "type": entry.get_type_str(),
-                "content": entry.get_content_str(strip_new_lines=True),
+                # Newlines kept: the launcher's detail pane shows the content line by line, and
+                # its rows flatten it to one line themselves.
+                "content": entry.get_content_str(),
             }
             if isinstance(value, dict):
                 for field in EntriesLoader.DUMP_PASSTHROUGH_FIELDS:
