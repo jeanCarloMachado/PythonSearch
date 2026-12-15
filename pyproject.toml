@@ -61,7 +61,6 @@ build-backend = "poetry.core.masonry.api"
 [tool.poetry.scripts]
 python_search = 'python_search.python_search_cli:main'
 pys = 'python_search.python_search_cli:search'
-collect_input = 'python_search.apps.collect_input:main'
 clipboard = 'python_search.apps.clipboard:main'
 notify_send = 'python_search.apps.notification_ui:main'
 browser = 'python_search.apps.browser:main'
@@ -71,4 +70,3 @@ register_new_launch_ui = 'python_search.entry_capture.entry_inserter_gui.registe
 google_it = 'python_search.apps.google_it:main'
 share_entry = 'python_search.share_entry:main'
 entries_editor = 'python_search.entry_capture.entries_editor:main'
-collect_input_textual = 'python_search.apps.collect_input_textual:main'

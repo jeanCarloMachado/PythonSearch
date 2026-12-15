@@ -143,8 +143,6 @@ puts these console scripts on your `PATH`. They are defined in `pyproject.toml` 
 | `run_shortcut` | Run the entry that owns a shortcut, e.g. `run_shortcut '⌘⇧E'` |
 | `entries_editor` | Open an entry's definition in the editor (`edit_key`) or delete it (`delete_key`) |
 | `share_entry` | Share an entry (`share_key <key>`) |
-| `collect_input` | GUI window that asks for text (optionally prefilled from the clipboard) and prints it |
-| `collect_input_textual` | Terminal (Textual) version of `collect_input` |
 | `clipboard` | Read and write the clipboard |
 | `browser` | Open a URL in the configured browser, cross-platform |
 | `google_it` | Google a query, or open it directly if it is a URL |

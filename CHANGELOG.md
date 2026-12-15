@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-15
+
+### Added
+- `fn` shortcut: a lone tap of the Fn key runs the entry on macOS (Karabiner `to_if_alone`); Fn keeps working as a modifier. Not bound on Linux.
+
+### Changed
+- `google_it` and the `help(...)` example entry ask for input through the Rust `collect_input_rust` binary.
+- `karabiner_base.json`: Magnet half-screen rule descriptions reworded.
+
+### Removed
+- The Python `collect_input` and `collect_input_textual` apps and their console scripts.
+
 ## 2026-12-12
 
 ### Added

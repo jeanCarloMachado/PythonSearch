@@ -2,7 +2,7 @@ import json
 import os
 
 from python_search.host_system.system_paths import SystemPaths
-from python_search.shortcut.shortcuts import MAC, entry_shortcuts, is_caps_lock, is_right_alt, is_right_command
+from python_search.shortcut.shortcuts import MAC, entry_shortcuts, is_caps_lock, is_fn, is_right_alt, is_right_command
 
 
 class MacKarabinerElements:
@@ -35,9 +35,7 @@ class MacKarabinerElements:
         # the binary-resolution fallbacks in `ps_core::paths::resolve_binaries_dir` have nothing to
         # find `python_search` with otherwise.
         bin_dir = os.path.dirname(python_search_binary)
-        register_new_rust_command = (
-            f"PS_BIN_PATH={bin_dir} {MacKarabinerElements.register_new_rust_binary()}"
-        )
+        register_new_rust_command = f"PS_BIN_PATH={bin_dir} {MacKarabinerElements.register_new_rust_binary()}"
         raw = raw.replace("__REGISTER_NEW_RUST__", register_new_rust_command)
         karabiner_content = json.loads(raw)
 
@@ -83,6 +81,15 @@ class MacKarabinerElements:
 
         if is_right_alt(shortcut):
             shortcut_dict["manipulators"][0]["from"]["key_code"] = "right_alt"
+            return shortcut_dict
+
+        if is_fn(shortcut):
+            shortcut_dict["manipulators"][0] = {
+                "from": {"key_code": "fn", "modifiers": {"optional": ["any"]}},
+                "to": [{"key_code": "fn"}],
+                "to_if_alone": [{"shell_command": shell_command}],
+                "type": "basic",
+            }
             return shortcut_dict
 
         normalized_shortcut = shortcut

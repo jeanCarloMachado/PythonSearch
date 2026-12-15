@@ -1,5 +1,6 @@
 import os
-from python_search.apps.collect_input import CollectInput
+import subprocess
+
 from python_search.apps.notification_ui import send_notification
 
 
@@ -7,7 +8,7 @@ class GoogleIt:
     def search(self, content):
         send_notification(f"Searching for {content} in Google")
 
-        url = f"http://www.google.com/search?q={content}"
+        url = "http://www.google.com/search?q=" + content
 
         if content.startswith("http://") or content.startswith("https://"):
             url = content
@@ -15,9 +16,17 @@ class GoogleIt:
         os.system(f'browser open "{url}"')
 
     def ask_then_search(self):
-        content = CollectInput().launch(
-            name="Search Google", prefill_with_clipboard=True
-        )
+        content = subprocess.run(
+            [
+                os.path.expanduser("~/.local/bin/collect_input_rust"),
+                "--name",
+                "Search Google",
+                "--prefill-with-clipboard",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
         self.search(content)
 
 

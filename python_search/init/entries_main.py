@@ -38,7 +38,7 @@ entries = {
     "get python help function on object": {
         # pythons search is shipped with a multiplataform UI
         # that collects_input to questions and returns the string answered
-        "cli_cmd": 'python3 -c "help($(collect_input giveTheObjectName))" '
+        "cli_cmd": 'python3 -c "help($($HOME/.local/bin/collect_input_rust --name giveTheObjectName))" '
     },
     # example with shortcuts
     "gmail application": {

@@ -26,7 +26,9 @@
                 "from": {
                   "key_code": "r",
                   "modifiers": {
-                    "mandatory": ["left_alt"]
+                    "mandatory": [
+                      "left_alt"
+                    ]
                   }
                 },
                 "to": [
@@ -39,7 +41,7 @@
             ]
           },
           {
-            "description": "⌘⇧H → Magnet left half (⌃⌥←)",
+            "description": "Half screen left via Magnet (⌘⇧H → ⌃⌥←)",
             "manipulators": [
               {
                 "type": "basic",
@@ -65,7 +67,7 @@
             ]
           },
           {
-            "description": "⌘⇧L → Magnet right half (⌃⌥→)",
+            "description": "Half screen right via Magnet (⌘⇧L → ⌃⌥→)",
             "manipulators": [
               {
                 "type": "basic",
