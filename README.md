@@ -66,7 +66,7 @@ notation. The same definition is used on macOS (Karabiner), GNOME and XFCE:
 
 ```py
 "open mail": {"url": "https://mail.google.com", "shortcuts": ["⌥M"]},
-"launcher": {"cmd": "ps_ui show", "shortcut": "capslock"},
+"launcher": {"cmd": "ps_ui toggle", "shortcut": "capslock"},
 ```
 
 Then run `python_search shortcuts`. See [docs/shortcuts.md](docs/shortcuts.md) for the notation and

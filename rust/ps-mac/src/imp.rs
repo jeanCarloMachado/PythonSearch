@@ -17,6 +17,22 @@ const FLOATING_WINDOW_LEVEL: isize = 3;
 /// `NSNormalWindowLevel`: an ordinary window, which other windows can cover.
 const NORMAL_WINDOW_LEVEL: isize = 0;
 
+/// Spaces behaviour while the panel is focused or being shown: appear on whichever Space is active,
+/// including over fullscreen apps, and do not get dragged along by Mission Control.
+fn floating_behavior() -> NSWindowCollectionBehavior {
+    NSWindowCollectionBehavior::CanJoinAllSpaces
+        | NSWindowCollectionBehavior::FullScreenAuxiliary
+        | NSWindowCollectionBehavior::Stationary
+}
+
+/// Spaces behaviour once the panel has lost focus: stay on the Space it was left on.
+///
+/// A fullscreen app gets its own Space, and a panel that joins every Space is drawn over the app
+/// there whatever its window level, so a panel left open would pop up when the app goes fullscreen.
+fn resting_behavior() -> NSWindowCollectionBehavior {
+    NSWindowCollectionBehavior::Stationary
+}
+
 /// Vertical position of the panel as a fraction of screen height, measured from the top.
 /// Spotlight sits noticeably above centre; dead centre reads as a modal dialog.
 const VERTICAL_POSITION: f64 = 0.22;
@@ -100,13 +116,7 @@ fn apply_panel_chrome_now(handle: RawWindowHandle, corner_radius: f64) {
             }
         }
 
-        // Appear on whichever Space is active, including over fullscreen apps, and do not get
-        // dragged along by Mission Control as a regular window would.
-        window.setCollectionBehavior(
-            NSWindowCollectionBehavior::CanJoinAllSpaces
-                | NSWindowCollectionBehavior::FullScreenAuxiliary
-                | NSWindowCollectionBehavior::Stationary,
-        );
+        window.setCollectionBehavior(floating_behavior());
     }
 
     // Round the render surface itself. Only layer properties are touched here: re-parenting the
@@ -169,11 +179,7 @@ fn attach_backdrop(window: &NSWindow, corner_radius: f64) {
         backdrop.setHasShadow(true);
         backdrop.setLevel(FLOATING_WINDOW_LEVEL);
         backdrop.setIgnoresMouseEvents(true);
-        backdrop.setCollectionBehavior(
-            NSWindowCollectionBehavior::CanJoinAllSpaces
-                | NSWindowCollectionBehavior::FullScreenAuxiliary
-                | NSWindowCollectionBehavior::Stationary,
-        );
+        backdrop.setCollectionBehavior(floating_behavior());
 
         let effect_view = NSVisualEffectView::new(mtm);
         effect_view.setMaterial(NSVisualEffectMaterial::HUDWindow);
@@ -350,6 +356,12 @@ fn order_front_now(handle: RawWindowHandle) {
     };
     let app = NSApplication::sharedApplication(mtm);
 
+    // Before activating: a panel left on another Space would otherwise pull the user over to it.
+    window.setCollectionBehavior(floating_behavior());
+    if let Some(backdrop) = backdrop_window() {
+        backdrop.setCollectionBehavior(floating_behavior());
+    }
+
     // Getting keyboard focus as an accessory-policy app is the awkward part. On recent macOS,
     // `activateIgnoringOtherApps:` is ignored, so the app never becomes active and the panel never
     // becomes key — it draws, but typing goes to whatever is behind it.
@@ -475,14 +487,25 @@ fn set_floating_now(handle: RawWindowHandle, floating: bool) {
     let Some(window) = window_from_handle(handle) else {
         return;
     };
-    let level = if floating {
-        FLOATING_WINDOW_LEVEL
+    let (level, behavior) = if floating {
+        (FLOATING_WINDOW_LEVEL, floating_behavior())
     } else {
-        NORMAL_WINDOW_LEVEL
+        (NORMAL_WINDOW_LEVEL, resting_behavior())
     };
-    window.setLevel(level);
-    if let Some(backdrop) = backdrop_window() {
+    // Detached while the behaviour changes: attached, only one of the two windows leaves a
+    // fullscreen Space and the other stays drawn over the app.
+    let backdrop = backdrop_window();
+    if let Some(backdrop) = &backdrop {
+        window.removeChildWindow(backdrop);
+        backdrop.setCollectionBehavior(behavior);
         backdrop.setLevel(level);
+    }
+    window.setCollectionBehavior(behavior);
+    window.setLevel(level);
+    if let Some(backdrop) = &backdrop {
+        unsafe {
+            window.addChildWindow_ordered(backdrop, objc2_app_kit::NSWindowOrderingMode::Below);
+        }
     }
     if std::env::var("PS_DEBUG").is_ok() {
         eprintln!("window level -> {} (floating={floating})", window.level());

@@ -8,9 +8,13 @@
 ### Changed
 - `google_it` and the `help(...)` example entry ask for input through the Rust `collect_input_rust` binary.
 - `karabiner_base.json`: Magnet half-screen rule descriptions reworded.
+- macOS: `ps_ui toggle` hides the launcher only when it has focus; an open but unfocused launcher is brought to the front instead. Bind the hotkey to `ps_ui toggle` so pressing it again hides the launcher.
 
 ### Removed
 - The Python `collect_input` and `collect_input_textual` apps and their console scripts.
+
+### Fixed
+- macOS: the Rust launcher no longer comes to the front when another app (e.g. Chrome) goes fullscreen while an unfocused launcher is still open. It joins every Space, and draws over fullscreen apps, only while it has focus; after losing focus it stays off fullscreen Spaces. Showing it over a fullscreen app works as before.
 
 ## 2026-12-12
 

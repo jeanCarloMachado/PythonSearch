@@ -22,7 +22,7 @@ entries = {
     "previous tab":         {"cmd": "...", "shortcut": "⌃⌥["},
 
     # lone keys
-    "launcher":             {"cmd": "ps_ui show", "shortcut": "capslock"},              # Linux: via keyd
+    "launcher":             {"cmd": "ps_ui toggle", "shortcut": "capslock"},              # Linux: via keyd
     "register new":         {"cmd": "python_search register_new_ui", "shortcut": "right_command"},  # Linux: via keyd
     "toggle dictation":     {"cmd": "...", "shortcut": "right_gui"},                    # macOS only
     "screenshot area":      {"cmd": "...", "shortcut": "right_gui_shift"},              # macOS only (right ⌘ + left ⇧)

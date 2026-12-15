@@ -312,6 +312,8 @@ impl App {
         }
         self.launcher.reset();
         self.visible = true;
+        // Not key until `order_front` lands; see `focus_settled`.
+        self.focus_settled = false;
         // Force a reposition on the next frame: the panel follows the mouse's screen.
         self.last_height = 0.0;
         self.pending_front = true;
@@ -337,13 +339,14 @@ impl App {
         ctx.request_repaint();
     }
 
-    fn drain_commands(&mut self, ctx: &egui::Context) {
+    fn drain_commands(&mut self, ctx: &egui::Context, focused: bool) {
         while let Ok(command) = self.commands.try_recv() {
             match command {
                 Command::Show => self.show(ctx),
                 Command::Hide => self.hide(ctx),
                 Command::Toggle => {
-                    if self.visible {
+                    // Visible but unfocused means it sits behind another window: bring it back.
+                    if self.visible && focused {
                         self.hide(ctx);
                     } else {
                         self.show(ctx);
@@ -396,13 +399,13 @@ impl eframe::App for App {
         if !self.as_daemon && ctx.input(|i| i.viewport().close_requested()) {
             std::process::exit(0);
         }
-        self.drain_commands(ctx);
+        let handle = frame.window_handle().ok().map(|handle| handle.as_raw());
+        self.drain_commands(ctx, handle.is_some_and(ps_mac::is_key_window));
         self.apply_pending(ctx);
 
-        let Ok(handle) = frame.window_handle() else {
+        let Some(handle) = handle else {
             return;
         };
-        let handle = handle.as_raw();
 
         if !self.chrome_applied {
             ps_mac::apply_panel_chrome(handle, Metrics::CORNER_RADIUS as f64);

@@ -14,7 +14,7 @@ unchanged.
 ## Architecture
 
 ```
-Caps Lock ──karabiner──> `ps_ui show`  (~8 ms, all process startup)
+Caps Lock ──karabiner──> `ps_ui toggle`  (~8 ms, all process startup)
                              │ unix socket ~/.python_search/ps.sock
                              ▼
                    ps_ui daemon (LaunchAgent, always resident)
@@ -91,8 +91,11 @@ does **not** bind a hotkey — see below.
 The launcher is bound like any other entry, with a [shortcut](../docs/shortcuts.md):
 
 ```py
-"launcher": {"cmd": "ps_ui show", "shortcut": "capslock"},
+"launcher": {"cmd": "ps_ui toggle", "shortcut": "capslock"},
 ```
+
+On macOS `toggle` hides the panel only when it has focus; if it is hidden or behind another window, it
+brings it to the front. On Linux the daemon cannot see focus, so `toggle` closes any open window.
 
 Then run `python_search shortcuts`. On macOS this becomes a Karabiner rule; on Linux keyd maps Caps
 Lock to Ctrl+Alt+Super+Space and GNOME/XFCE bind that. `karabiner_base.json` still expands a
@@ -193,7 +196,8 @@ The hours are `LIGHT_FROM_HOUR` / `DARK_FROM_HOUR` in `ps-ui/src/theme.rs`.
 
 The panel floats above other windows **only while it holds focus**. Click another window and it
 drops to the normal window level, falling behind what you switched to — it stays on screen, greyed
-out, rather than obstructing the app you moved to. Showing it again raises it back, so it still
+out, rather than obstructing the app you moved to. It also stops joining every Space at that point, so
+it does not pop up over an app that goes fullscreen. Showing it again raises it back, so it still
 appears over fullscreen apps and on whichever Space is active.
 
 ## Ranking
