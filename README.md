@@ -1,63 +1,119 @@
+<div align="center">
 
 # PythonSearch
 
-Python search is a minimal search engine writting in python for developers productivity.
-With PythoSearch you collect and retrieve and refactor information efficiently.
+**A search engine for your links, commands, snippets and files, stored as Python code.**
 
-- collect commands, scripts, prompts, snippets, urls, files, efficiently as python dictionaries
-- retrieve or execute the registered entries (depending on the type) either by searching them or invoking them via shortcuts
-- refactor, reuse, generate and further automate entries as they are code
+Find and run any of them in a few keystrokes, or give them a global shortcut.
 
-Check out [these slides](https://docs.google.com/presentation/d/10J0n0wdXYKCtB-tr2z4twY3T4TFBb8h2EGZghw7q1hk/edit#slide=id.p) if you want to know more
+[Install](#install) · [The windows](#the-windows) · [Shortcuts](#shortcuts) · [Documentation](#documentation) · [Slides](https://docs.google.com/presentation/d/10J0n0wdXYKCtB-tr2z4twY3T4TFBb8h2EGZghw7q1hk/edit#slide=id.p)
 
-<img src="https://i.imgur.com/pECSsjc.gif" width="620"/>
+<img src="docs/images/launcher.png" alt="The PythonSearch launcher, listing entries with their type, content and shortcut" width="720"/>
 
+</div>
 
-For an example of how an entries could look like see [here](https://github.com/jeanCarloMachado/PythonSearch/blob/e424868662bda4d9daa314e6e77d4cc79a511a95/python_search/init/entries_main.py).
+## How it works
 
+Every entry is a key in a Python dictionary. Its type decides what happens when you run it:
 
-## Minimal installation
+```py
+entries = {
+    "open mail": {"url": "https://mail.google.com", "shortcuts": ["⌥M"]},
+    "edit ssh config": {"file": "~/.ssh/config"},
+    "run project tests": {"cli_cmd": "cd ~/projects/my_app && pytest"},
+    "code review prompt": {"snippet": "Review this diff for bugs and missing tests."},
+    # entries are code, so you can generate them
+    **{
+        f"get pods for {env}": {"cli_cmd": f"kubectl --context {env} get pods"}
+        for env in ["production", "development"]
+    },
+}
+```
 
-This installation covers the minimun functionality of Python search.
-Write a python script like this, and call it.
+- **Collect** links, commands, scripts, prompts, snippets and files
+- **Find and run** them by searching, or with a global shortcut
+- **Refactor, reuse and generate** them like any other code, with their history in git
 
-### 1. Install python search
+See the [starter entries file](python_search/init/entries_main.py) for more examples, and
+[every field an entry can have](docs/entries_options.md).
+
+## The windows
+
+The windows are native and written in Rust, so they open fast. Your entries and everything they run
+stay in Python.
+
+### Launcher
+
+Shown at the top of this page. `ps_ui` keeps all entries in memory and ranks them as you type,
+combining:
+
+- **Fuzzy matching**, for partial words and initials
+- **BM25**, for whole words anywhere in an entry
+- **Usage and recency**, so what you run often or added lately moves up
+
+A search over 10,000 entries takes a few milliseconds at most. Enter runs the entry, `Tab` edits it
+and `⌘C` copies its content. All keys are in [`rust/README.md`](rust/README.md#keys).
+
+### Register a new entry
+
+<img src="docs/images/register_new.png" alt="The form to register a new entry, with key, value and type" width="380"/>
+
+Copy something and open `register_new_rust`. The value comes from the clipboard and links are
+detected as `url`. Type a key, press Enter, and the entry is added to your Python file.
+
+### Collect input
+
+<img src="docs/images/collect_input.png" alt="A prompt window asking for text" width="560"/>
+
+Speed matters here: the box opens in about half a second from any app, so a thought becomes work for
+an agent before you lose it. `collect_input_rust` prints what you type to stdout, so any entry can use
+it:
+
+```py
+"ask claude": {
+    "cli_cmd": 'claude "$(collect_input_rust --name Prompt --prefill-with-clipboard -m)"',
+},
+```
+
+> [!NOTE]
+> `collect_input_rust` is a companion tool that is not part of this repository yet. `google_it` and
+> one of the starter entries expect it at `~/.local/bin/collect_input_rust`.
+
+## Install
+
+PythonSearch supports **macOS and Linux**.
+
+**1. Install the package**
 
 ```sh
+pip install --upgrade pip
 pip install python-search && python_search install_missing_dependencies
 ```
-Note that you might need to upgrade your pip first: `pip install --upgrade pip`
 
-To access the CLI manual and understand the options run:
-
-```sh
-python_search
-```
-
-Everything in python search you do through the cli tool.
-
-We support **Mac and Linux**.
-
-If you want to develop python-search install it via [the instructions in the contributing doc](CONTRIBUTING.md)
-
-
-### 2. Initialize your entries project
+**2. Create your entries project**, a new git repository for your entries:
 
 ```sh
 python_search new_project "MyEntries"
 ```
 
-It will create a new git project for you for your entries.
+**3. Build the windows.** You need a clone of this repository and Rust 1.82 or newer:
 
-### 3. Using
+```sh
+git clone https://github.com/jeanCarloMachado/PythonSearch.git
+cd PythonSearch
+rust/install.sh     # macOS: builds, installs to ~/.local/bin and starts the launcher at login
+```
 
-Done! You can run the search UI by running.
+On Linux, follow [the Linux steps](rust/README.md#linux).
 
-```shell
+**4. Search**
+
+```sh
 python_search search
 ```
 
-Read our documentaiton here for more in [depth knwoledge](https://docs.google.com/document/d/1Y_-kdEea9IQshUU-anWKC8sDUJ_y3XRvQJWZ6CV3pWw/edit#heading=h.kwxo59w3vr4x).
+Run `python_search` with no arguments to see every command. To work on PythonSearch itself, follow
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Shortcuts
 
@@ -72,64 +128,17 @@ notation. The same definition is used on macOS (Karabiner), GNOME and XFCE:
 Then run `python_search shortcuts`. See [docs/shortcuts.md](docs/shortcuts.md) for the notation and
 per-platform details.
 
-## Native launcher (macOS and Linux)
-
-There is a second front end: a Spotlight-style launcher written in Rust, in
-**[`rust/`](rust/README.md)**. It is a single self-contained binary with no runtime dependencies.
-
-A resident daemon holds the entries in memory and ranks them in-process, so searching never starts
-a Python interpreter — the terminal UI boots two of them per launch. Running an entry still shells
-out to `run_key`, so every interpreter behaviour is shared between the two front ends.
-
-```sh
-rust/install.sh     # macOS: build, install to ~/.local/bin/ps_ui, register the LaunchAgent
-ps_ui show          # open the launcher
-```
-
-On Linux (X11 or Wayland) build it with `cargo build --release -p ps-ui` in `rust/`, start
-`ps_ui daemon` at login, and bind `ps_ui show` to a key through an entry shortcut. See
-[`rust/README.md`](rust/README.md#linux).
-
-`ps_ui` is resident (~10 ms to show), fuzzy matches in memory (0.1–2 ms) and renders on the GPU.
-`python_search search` (and `pys`) open it too. It follows `~/.python_search/theme` (`dark` or
-`light`) when present, otherwise the time of day. See [`rust/README.md`](rust/README.md) for the
-source layout, key bindings, ranking, and platform notes.
-
 ## Documentation
 
 - [Entry options](docs/entries_options.md): every field an entry can have
 - [Shortcuts](docs/shortcuts.md): global hotkeys for entries
+- [Launcher](rust/README.md): keys, themes, ranking, Linux setup and source layout
 - [Terminal configuration](TERMINAL_CONFIG.md): iTerm, Kitty or Terminator for `cli_cmd` entries
+- [In-depth guide](https://docs.google.com/document/d/1Y_-kdEea9IQshUU-anWKC8sDUJ_y3XRvQJWZ6CV3pWw/edit#heading=h.kwxo59w3vr4x)
 - [Changelog](CHANGELOG.md)
+- [Website](https://jeancarlomachado.github.io/PythonSearch/)
 
-## Got an issue?
-
-Create a github issue to report it or send a patch.
-
-## Contributing
-
-Feature contributions are also welcomed! If you want to be part of the roadmap discussions reach out.
-
-## Contributors
-
-- Aeneas Christodoulou
-- Jean Machado
-- Thallys Costa
-
-
-## Supported Systems
-
-PythonSearch officially supports MacOS and Linux.
-
-## Legal
-
-This project is licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for the full text.\
-Copyright 2022 Jean Carlo Machado
-
-
-See also our [website](https://jeancarlomachado.github.io/PythonSearch/)
-
-## Binaries
+## Command reference
 
 Installing the Python package (`pip install python-search`, or `poetry install` for development)
 puts these console scripts on your `PATH`. They are defined in `pyproject.toml` under
@@ -149,14 +158,15 @@ puts these console scripts on your `PATH`. They are defined in `pyproject.toml` 
 | `notify_send` | Show a system notification |
 | `register_new_launch_ui` | Broken: points at `entry_capture/entry_inserter_gui/register_new_gui.py`, which no longer exists. Use `python_search register_new_ui` |
 
-The Rust workspace in [`rust/`](rust/README.md) adds one more:
+The Rust workspace in [`rust/`](rust/README.md) adds two more:
 
 | Binary | What it does |
 |---|---|
 | `ps_ui` | Native launcher: `daemon`, `show`, `hide`, `toggle`, `reload`, `quit`, `ui`, `search <query>`, `screenshot` |
+| `register_new_rust` | Form to register a new entry, prefilled from the clipboard |
 
-`rust/install.sh` is a macOS helper script, not a binary: it builds `ps_ui`, installs it, and
-registers the LaunchAgent.
+`rust/install.sh` is a macOS helper script, not a binary: it builds `ps_ui` and
+`register_new_rust`, installs them, and registers the LaunchAgent.
 
 ### Building the Rust binaries
 
@@ -181,3 +191,14 @@ export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 Check it with `which ps_ui`. You need a Rust toolchain of 1.82 or newer (`rustup update`). On macOS,
 `rust/install.sh` does the same for `ps_ui` and also registers the daemon as a LaunchAgent; on Linux
 start `ps_ui daemon` at login yourself (see [`rust/README.md`](rust/README.md#linux)).
+
+## Contributing
+
+Found a bug or want a feature? Open a GitHub issue or send a patch. If you want to join the roadmap
+discussions, reach out.
+
+**Contributors:** Aeneas Christodoulou, Jean Machado, Thallys Costa
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE). Copyright 2022 Jean Carlo Machado
