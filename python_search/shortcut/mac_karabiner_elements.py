@@ -76,7 +76,21 @@ class MacKarabinerElements:
             return shortcut_dict
 
         if is_caps_lock(shortcut):
-            shortcut_dict["manipulators"][0]["from"]["key_code"] = "caps_lock"
+            # Karabiner counts the Caps Lock *state* as a modifier, so a bare `from` stops matching
+            # once Caps Lock is on: that press only toggles it off and the launcher needs a second
+            # press. Match while it is on too, and switch it off in the same press.
+            shortcut_dict["manipulators"] = [
+                {
+                    "from": {"key_code": "caps_lock", "modifiers": {"mandatory": ["caps_lock"]}},
+                    "to": [{"key_code": "caps_lock"}, {"shell_command": shell_command}],
+                    "type": "basic",
+                },
+                {
+                    "from": {"key_code": "caps_lock", "modifiers": {"optional": ["any"]}},
+                    "to": [{"shell_command": shell_command}],
+                    "type": "basic",
+                },
+            ]
             return shortcut_dict
 
         if is_right_alt(shortcut):

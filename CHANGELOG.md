@@ -6,6 +6,9 @@
 - Chrome is now the default browser on Linux too, for regular links as well as app mode. It falls back to Firefox only when Chrome isn't installed.
 - Linux: Terminator focus command uses the `Terminator` WM class.
 
+### Fixed
+- macOS: the `capslock` shortcut opens the launcher on the first press even when Caps Lock is on; that press also switches Caps Lock off. Before, Karabiner stopped matching while Caps Lock was on, so the press only toggled it off and a second press was needed.
+
 ## 2026-12-15
 
 ### Added
