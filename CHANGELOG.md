@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-19
+
+### Changed
+- Chrome is now the default browser on Linux too, for regular links as well as app mode. It falls back to Firefox only when Chrome isn't installed.
+- Linux: Terminator focus command uses the `Terminator` WM class.
+
 ## 2026-12-15
 
 ### Added

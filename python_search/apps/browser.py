@@ -143,20 +143,18 @@ class Browser:
         return None
 
     def fail_safe(self, url: str):
-        """Chrome is the default on Mac. On Linux, Firefox opens new sessions and Chrome
-        opens app mode (--app windows); each falls back to the other when missing."""
+        """Chrome is the default on Mac and Linux. On Linux it falls back to Firefox
+        when Chrome isn't installed."""
         import shutil
 
         if self._is_mac():
             return self._chrome(url)
 
         if self._is_linux():
-            has_chrome = self._linux_chrome_binary() is not None
-            if (self._app_mode or self._focus_title) and has_chrome:
+            if self._linux_chrome_binary() is not None:
                 return self._chrome(url)
-            if shutil.which("firefox") or not has_chrome:
+            if shutil.which("firefox"):
                 return self._firefox(url)
-            return self._chrome(url)
 
         raise Exception(
             "No supported browser found. Please install chrome/firefox or customize your browser in python_search/apps/browser.py"  # noqa: E501

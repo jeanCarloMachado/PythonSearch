@@ -81,11 +81,11 @@ class TestBrowser(unittest.TestCase):
         )
         b.open(url="http://example.com", browser="firefox")
 
-    def test_default_is_firefox_on_linux(self):
+    def test_default_is_chrome_on_linux(self):
         b = Browser(system_func=None, is_mac_func=lambda: False, is_linux_func=lambda: True)
         with unittest.mock.patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}"):
             cmd = b.open_shell_cmd(url="http://example.com")
-        self.assertEqual(cmd, "firefox 'http://example.com'; " + Browser.LINUX_FOCUS_FIREFOX_CMD + " >/dev/null 2>&1")
+        self.assertEqual(cmd, "google-chrome 'http://example.com'")
 
     def test_app_mode_is_chrome_on_linux(self):
         b = Browser(system_func=None, is_mac_func=lambda: False, is_linux_func=lambda: True)
@@ -96,7 +96,7 @@ class TestBrowser(unittest.TestCase):
             cmd = b.open_shell_cmd(url="http://example.com", app_mode=True)
         self.assertEqual(cmd, "google-chrome-stable --app='http://example.com'")
 
-    def test_default_falls_back_to_chrome_without_firefox_on_linux(self):
+    def test_default_uses_chrome_stable_without_firefox_on_linux(self):
         b = Browser(system_func=None, is_mac_func=lambda: False, is_linux_func=lambda: True)
         with unittest.mock.patch(
             "shutil.which",

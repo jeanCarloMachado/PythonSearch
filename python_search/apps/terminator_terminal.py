@@ -12,7 +12,7 @@ class TerminatorTerminal:
     GEOMETRY = "1400x900"
     FOCUS_CMD = (
         "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell/Extensions/WindowManager "
-        "--method org.gnome.Shell.Extensions.WindowManager.FocusByWmClass terminator"
+        "--method org.gnome.Shell.Extensions.WindowManager.FocusByWmClass Terminator"
     )
 
     def wrap_cmd_into_terminal(self, cmd, title=None, hold_terminal_open_on_end=True) -> str:
