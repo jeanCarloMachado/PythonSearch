@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from python_search.configuration.loader import ConfigurationLoader
 from python_search.entry_runner import EntryRunner
+from python_search.shortcut.blacklisted_shortcuts import assert_not_blacklisted
 from python_search.shortcut.shortcuts import entry_shortcuts
 
 
@@ -13,6 +14,7 @@ class ShortcutRunner:
         self._entry_runner = EntryRunner(configuration)
 
     def run(self, shortcut_pattern: str):
+        assert_not_blacklisted(shortcut_pattern)
         key = self._find_key_by_shortcut(shortcut_pattern)
         return self._entry_runner.run(key, from_shortcut=True)
 

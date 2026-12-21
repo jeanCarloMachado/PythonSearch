@@ -77,3 +77,14 @@ def test_entry_shortcuts_adds_only_the_platform_specific_fields():
 def test_entry_shortcuts_rejects_unknown_platforms():
     with pytest.raises(ValueError):
         entry_shortcuts({"shortcut": "⌥M"}, "windows")
+
+
+def test_blacklisted_shortcut_raises():
+    import pytest
+
+    from python_search.shortcut.blacklisted_shortcuts import BlacklistedShortcutError
+
+    for shortcut in ("⌘R", "⌘r", "⌘ R"):
+        with pytest.raises(BlacklistedShortcutError, match="browser reload"):
+            entry_shortcuts({"cmd": "x", "shortcuts": [shortcut]}, MAC)
+    assert entry_shortcuts({"cmd": "x", "shortcuts": ["⌘⇧R"]}, MAC) == ["⌘⇧R"]

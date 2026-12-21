@@ -21,6 +21,8 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
+from python_search.shortcut.blacklisted_shortcuts import assert_not_blacklisted
+
 SHORTCUT_FIELDS = ("shortcut", "shortcuts")
 MAC = "mac"
 LINUX = "linux"
@@ -103,6 +105,8 @@ def entry_shortcuts(content, platform: Optional[str] = None) -> List[str]:
             result.extend(str(shortcut) for shortcut in value)
         else:
             result.append(str(value))
+    for shortcut in result:
+        assert_not_blacklisted(shortcut)
     return result
 
 
