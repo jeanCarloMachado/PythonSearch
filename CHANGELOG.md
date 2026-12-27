@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-27
+
+### Fixed
+- Linux: opening a link in Chrome (e.g. from a shortcut) focuses the Chrome window, so the new tab is shown instead of opening in the background. Uses the window-manager@monorepo GNOME extension, as Firefox and Terminator already do. App mode windows are unchanged.
+
 ## 2026-12-19
 
 ### Changed

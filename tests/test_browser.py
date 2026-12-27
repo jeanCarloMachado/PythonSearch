@@ -85,7 +85,25 @@ class TestBrowser(unittest.TestCase):
         b = Browser(system_func=None, is_mac_func=lambda: False, is_linux_func=lambda: True)
         with unittest.mock.patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}"):
             cmd = b.open_shell_cmd(url="http://example.com")
-        self.assertEqual(cmd, "google-chrome 'http://example.com'")
+        self.assertEqual(
+            cmd, "google-chrome 'http://example.com'; " + Browser.LINUX_FOCUS_CHROME_CMD + " >/dev/null 2>&1"
+        )
+
+    def test_new_chrome_tab_focuses_chrome_on_linux(self):
+        """A new tab in a running Chrome doesn't take focus on GNOME Wayland; the window must be focused after."""
+        b = Browser(system_func=None, is_mac_func=lambda: False, is_linux_func=lambda: True)
+        with unittest.mock.patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}"):
+            cmd = b.open_shell_cmd(url="http://example.com", browser="chrome")
+        open_part, _, focus_part = cmd.partition("; ")
+        self.assertEqual(open_part, "google-chrome 'http://example.com'")
+        self.assertIn("org.gnome.Shell.Extensions.WindowManager.FocusByWmClass google-chrome", focus_part)
+
+    def test_app_mode_on_linux_does_not_focus_main_chrome(self):
+        """App mode opens its own focused window; focusing by WM class could raise another Chrome window."""
+        b = Browser(system_func=None, is_mac_func=lambda: False, is_linux_func=lambda: True)
+        with unittest.mock.patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}"):
+            cmd = b.open_shell_cmd(url="http://example.com", app_mode=True)
+        self.assertNotIn("FocusByWmClass", cmd)
 
     def test_app_mode_is_chrome_on_linux(self):
         b = Browser(system_func=None, is_mac_func=lambda: False, is_linux_func=lambda: True)
@@ -103,7 +121,9 @@ class TestBrowser(unittest.TestCase):
             side_effect=lambda name: "/usr/bin/google-chrome-stable" if name == "google-chrome-stable" else None,
         ):
             cmd = b.open_shell_cmd(url="http://example.com")
-        self.assertEqual(cmd, "google-chrome-stable 'http://example.com'")
+        self.assertEqual(
+            cmd, "google-chrome-stable 'http://example.com'; " + Browser.LINUX_FOCUS_CHROME_CMD + " >/dev/null 2>&1"
+        )
 
     def test_default_falls_back_to_firefox_without_chrome_on_linux(self):
         b = Browser(system_func=None, is_mac_func=lambda: False, is_linux_func=lambda: True)

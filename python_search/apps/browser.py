@@ -15,10 +15,13 @@ class Browser:
 
     BROWSERS = Literal["firefox", "chrome"]
     _app_mode = False
-    LINUX_FOCUS_FIREFOX_CMD = (
+    LINUX_FOCUS_CMD_PREFIX = (
         "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell/Extensions/WindowManager "
-        "--method org.gnome.Shell.Extensions.WindowManager.FocusByWmClass firefox"
+        "--method org.gnome.Shell.Extensions.WindowManager.FocusByWmClass "
     )
+    LINUX_FOCUS_FIREFOX_CMD = LINUX_FOCUS_CMD_PREFIX + "firefox"
+    # Matches both google-chrome and google-chrome-stable windows (WM class "Google-chrome").
+    LINUX_FOCUS_CHROME_CMD = LINUX_FOCUS_CMD_PREFIX + "google-chrome"
 
     def __init__(
         self,
@@ -112,7 +115,9 @@ class Browser:
         binary = self._linux_chrome_binary() or "google-chrome"
         if self._focus_title or self._app_mode:
             return f"{binary} --app={url}"
-        return f"{binary} {url}"
+        # A tab opened in a running window doesn't take focus on GNOME Wayland, so ask the
+        # window-manager@monorepo extension to focus it. App mode opens its own window, which is focused.
+        return f"{binary} {url}; {self.LINUX_FOCUS_CHROME_CMD} >/dev/null 2>&1"  # noqa: E702
 
     @staticmethod
     def _mac_chrome_profile_state() -> dict:
