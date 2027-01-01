@@ -27,7 +27,7 @@ fn main() -> Result<()> {
         Some("daemon") if cfg!(target_os = "macos") => run(true, load_index()?),
         Some("daemon") => window_daemon(),
         Some("ui") if args.get(1).map(String::as_str) == Some("--entries-stdin") => {
-            NOTIFY_DAEMON_ON_RELOAD.store(true, std::sync::atomic::Ordering::Relaxed);
+            STARTED_BY_LINUX_DAEMON.store(true, std::sync::atomic::Ordering::Relaxed);
             run(false, read_index_from_stdin()?)
         }
         Some("ui") | None => run(false, load_index()?),
@@ -57,8 +57,9 @@ fn read_index_from_stdin() -> Result<Index> {
     Ok(Index::from_entries(ps_core::actions::parse_entries(&json)?))
 }
 
-/// Set in windows started by the Linux daemon, whose own reload must also refresh the daemon's copy.
-static NOTIFY_DAEMON_ON_RELOAD: std::sync::atomic::AtomicBool =
+/// Set in windows started by the Linux daemon, which must refresh its copy of the entries on reload
+/// and hear about focus changes.
+static STARTED_BY_LINUX_DAEMON: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
 fn run(as_daemon: bool, index: Index) -> Result<()> {
@@ -133,6 +134,7 @@ fn run(as_daemon: bool, index: Index) -> Result<()> {
                 as_daemon,
                 chrome_applied: false,
                 last_key_state: None,
+                reported_focus: None,
                 focus_settled: false,
                 // In direct UI mode the window starts visible without going through `show`, so
                 // the activation that grants keyboard focus has to be queued here instead.
@@ -159,26 +161,31 @@ fn window_daemon() -> Result<()> {
 
     let exe = std::env::current_exe()?;
     let mut window: Option<Child> = None;
+    let mut state = WindowState::default();
 
     for command in commands {
-        // A window closed with Esc has exited on its own; forget it so the next show opens one.
+        // A window closed with Esc, or by running an entry, has exited on its own; forget it so
+        // the next toggle opens one instead of trying to close a window that is already gone.
         if let Some(child) = &mut window {
             if !matches!(child.try_wait(), Ok(None)) {
                 window = None;
+                state.closed();
             }
         }
 
-        match window_action(command, window.is_some()) {
+        match state.action(command) {
             WindowAction::Open => {
                 if let Some(child) = window.take() {
                     close_window(child);
                 }
                 window = spawn_window(&exe, &entries);
+                state.opened(window.as_ref().map(Child::id));
             }
             WindowAction::Close => {
                 if let Some(child) = window.take() {
                     close_window(child);
                 }
+                state.closed();
             }
             WindowAction::Reload => match Actions::resolve().load_entries_json() {
                 Ok(fresh) => entries = fresh,
@@ -207,19 +214,53 @@ enum WindowAction {
     Nothing,
 }
 
-fn window_action(command: Command, window_open: bool) -> WindowAction {
-    match command {
-        // A window still running may have lost focus and sit behind others, and Wayland does not
-        // let it raise itself. So show always opens a new one, which comes up on top, focused.
-        Command::Show => WindowAction::Open,
-        Command::Toggle if window_open => WindowAction::Close,
-        Command::Toggle => WindowAction::Open,
-        Command::Hide if window_open => WindowAction::Close,
-        Command::Hide => WindowAction::Nothing,
-        Command::Reload => WindowAction::Reload,
-        Command::Quit => WindowAction::Exit,
-        // The framebuffer capture belongs to the window process, which the daemon does not reach.
-        Command::Screenshot => WindowAction::Nothing,
+/// The Linux daemon's view of its launcher window: which process it is, and whether it has focus.
+///
+/// Focus matters for `toggle` (Caps Lock). A window that lost focus may sit behind other windows,
+/// where the user cannot see it. Closing it there would make the key look dead, and only the next
+/// press would show the launcher. So `toggle` only hides a focused window and otherwise opens one.
+#[derive(Debug, Default)]
+struct WindowState {
+    /// Process id of the running window, if any.
+    pid: Option<u32>,
+    /// Last focus the window reported. False until it reports, so a window that never got focus
+    /// is brought back rather than closed.
+    focused: bool,
+}
+
+impl WindowState {
+    fn opened(&mut self, pid: Option<u32>) {
+        self.pid = pid;
+        self.focused = false;
+    }
+
+    fn closed(&mut self) {
+        self.pid = None;
+        self.focused = false;
+    }
+
+    fn action(&mut self, command: Command) -> WindowAction {
+        let open = self.pid.is_some();
+        match command {
+            // A window still running may have lost focus and sit behind others, and Wayland does
+            // not let it raise itself. So show always opens a new one, which comes up on top.
+            Command::Show => WindowAction::Open,
+            Command::Toggle if open && self.focused => WindowAction::Close,
+            Command::Toggle => WindowAction::Open,
+            Command::Hide if open => WindowAction::Close,
+            Command::Hide => WindowAction::Nothing,
+            Command::Reload => WindowAction::Reload,
+            Command::Quit => WindowAction::Exit,
+            // The framebuffer capture belongs to the window process, which the daemon does not reach.
+            Command::Screenshot => WindowAction::Nothing,
+            Command::Focus { pid, focused } => {
+                // A report from a window already replaced or killed says nothing about this one.
+                if self.pid == Some(pid) {
+                    self.focused = focused;
+                }
+                WindowAction::Nothing
+            }
+        }
     }
 }
 
@@ -261,7 +302,7 @@ fn reload_in_background(
         match load_index() {
             Ok(fresh) => {
                 *pending.lock().unwrap() = Some(fresh);
-                if NOTIFY_DAEMON_ON_RELOAD.load(std::sync::atomic::Ordering::Relaxed) {
+                if STARTED_BY_LINUX_DAEMON.load(std::sync::atomic::Ordering::Relaxed) {
                     let _ = daemon::send(Command::Reload);
                 }
             }
@@ -281,6 +322,8 @@ struct App {
     as_daemon: bool,
     chrome_applied: bool,
     last_key_state: Option<bool>,
+    /// Focus last reported to the Linux daemon, so it is only sent when it changes.
+    reported_focus: Option<bool>,
     /// False between issuing a show and the panel actually becoming key.
     ///
     /// Activation is dispatched to the main queue, so for the first frames after a show the window
@@ -357,6 +400,8 @@ impl App {
                     reload_in_background(self.pending_index.clone(), ctx.clone());
                 }
                 Command::Quit => std::process::exit(0),
+                // Only the Linux daemon tracks a child window's focus; here the window is our own.
+                Command::Focus { .. } => {}
                 Command::Screenshot => {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(
                         egui::UserData::default(),
@@ -365,6 +410,21 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Tell the Linux daemon that started this window when its focus changes; see `WindowState`.
+    fn report_focus_to_daemon(&mut self, ctx: &egui::Context) {
+        if !STARTED_BY_LINUX_DAEMON.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+        let Some(focused) = ctx.input(|i| i.viewport().focused) else {
+            return;
+        };
+        if self.reported_focus == Some(focused) {
+            return;
+        }
+        self.reported_focus = Some(focused);
+        let _ = daemon::send(Command::Focus { pid: std::process::id(), focused });
     }
 
     fn apply_pending(&mut self, ctx: &egui::Context) {
@@ -402,6 +462,7 @@ impl eframe::App for App {
         let handle = frame.window_handle().ok().map(|handle| handle.as_raw());
         self.drain_commands(ctx, handle.is_some_and(ps_mac::is_key_window));
         self.apply_pending(ctx);
+        self.report_focus_to_daemon(ctx);
 
         let Some(handle) = handle else {
             return;
@@ -594,30 +655,226 @@ fn save_screenshot(image: &egui::ColorImage) {
 mod tests {
     use super::*;
 
-    #[test]
-    fn show_always_opens_a_new_window() {
-        assert_eq!(window_action(Command::Show, false), WindowAction::Open);
-        assert_eq!(window_action(Command::Show, true), WindowAction::Open);
+    fn state(open: bool, focused: bool) -> WindowState {
+        let mut state = WindowState::default();
+        if open {
+            state.opened(Some(1));
+            state.action(Command::Focus { pid: 1, focused });
+        }
+        state
+    }
+
+    /// What the user sees on screen.
+    #[derive(Debug, PartialEq, Eq, Clone, Copy)]
+    enum Seen {
+        /// The launcher is up, in front, with keyboard focus.
+        Launcher,
+        /// No launcher window is open.
+        Nothing,
+        /// A launcher window is open but buried behind another window.
+        Buried,
+    }
+
+    /// Drives `WindowState` the way `window_daemon` does, with a fake window process whose focus
+    /// the test moves around like a user clicking other windows.
+    struct Desktop {
+        state: WindowState,
+        /// The running window: (pid, focused, exited).
+        window: Option<(u32, bool, bool)>,
+        next_pid: u32,
+    }
+
+    impl Desktop {
+        fn new() -> Self {
+            Desktop { state: WindowState::default(), window: None, next_pid: 100 }
+        }
+
+        fn seen(&self) -> Seen {
+            match self.window {
+                Some((_, true, false)) => Seen::Launcher,
+                Some((_, false, false)) => Seen::Buried,
+                _ => Seen::Nothing,
+            }
+        }
+
+        fn send(&mut self, command: Command) {
+            // Same reaping as the daemon loop.
+            if matches!(self.window, Some((_, _, true))) {
+                self.window = None;
+                self.state.closed();
+            }
+            match self.state.action(command) {
+                WindowAction::Open => {
+                    self.next_pid += 1;
+                    self.state.opened(Some(self.next_pid));
+                    // A fresh window comes up in front and reports its focus.
+                    self.window = Some((self.next_pid, true, false));
+                    self.report_focus();
+                }
+                WindowAction::Close => {
+                    self.window = None;
+                    self.state.closed();
+                }
+                _ => {}
+            }
+        }
+
+        fn report_focus(&mut self) {
+            if let Some((pid, focused, false)) = self.window {
+                self.state.action(Command::Focus { pid, focused });
+            }
+        }
+
+        /// Caps Lock runs `ps_ui toggle`.
+        fn caps_lock(&mut self) -> Seen {
+            let before = self.seen();
+            self.send(Command::Toggle);
+            let after = self.seen();
+            assert!(
+                after == Seen::Launcher || after == Seen::Nothing,
+                "Caps Lock left the launcher {after:?} (was {before:?})"
+            );
+            assert_ne!(
+                (before, after),
+                (Seen::Buried, Seen::Nothing),
+                "Caps Lock closed a launcher the user could not see, so the press looked dead"
+            );
+            if before == Seen::Launcher {
+                assert_eq!(after, Seen::Nothing, "Caps Lock on a focused launcher must hide it");
+            } else {
+                assert_eq!(after, Seen::Launcher, "Caps Lock must show the launcher");
+            }
+            after
+        }
+
+        fn click_another_window(&mut self) {
+            if let Some(window) = &mut self.window {
+                window.1 = false;
+            }
+            self.report_focus();
+        }
+
+        fn click_the_launcher(&mut self) {
+            if let Some(window) = &mut self.window {
+                window.1 = true;
+            }
+            self.report_focus();
+        }
+
+        /// Esc or running an entry: the window process exits on its own.
+        fn window_exits(&mut self) {
+            if let Some(window) = &mut self.window {
+                window.2 = true;
+            }
+        }
     }
 
     #[test]
-    fn toggle_closes_an_open_window_and_opens_otherwise() {
-        assert_eq!(window_action(Command::Toggle, true), WindowAction::Close);
-        assert_eq!(window_action(Command::Toggle, false), WindowAction::Open);
+    fn every_caps_lock_press_shows_or_hides_the_launcher() {
+        let mut desktop = Desktop::new();
+        assert_eq!(desktop.caps_lock(), Seen::Launcher);
+        assert_eq!(desktop.caps_lock(), Seen::Nothing);
+        assert_eq!(desktop.caps_lock(), Seen::Launcher);
+
+        // The bug: the launcher lost focus to another window, and Caps Lock closed it unseen.
+        desktop.click_another_window();
+        assert_eq!(desktop.caps_lock(), Seen::Launcher);
+        assert_eq!(desktop.caps_lock(), Seen::Nothing);
+
+        // Closed with Esc / by running an entry, then Caps Lock again.
+        desktop.caps_lock();
+        desktop.window_exits();
+        assert_eq!(desktop.caps_lock(), Seen::Launcher);
+
+        // Focus goes away and comes back before the press.
+        desktop.click_another_window();
+        desktop.click_the_launcher();
+        assert_eq!(desktop.caps_lock(), Seen::Nothing);
+    }
+
+    #[test]
+    fn caps_lock_works_through_every_sequence_of_user_actions() {
+        // Every sequence of four user actions between presses, each followed by Caps Lock.
+        #[derive(Clone, Copy, Debug)]
+        enum Step {
+            CapsLock,
+            ClickAway,
+            ClickLauncher,
+            Exit,
+        }
+        let steps = [Step::CapsLock, Step::ClickAway, Step::ClickLauncher, Step::Exit];
+        for a in steps {
+            for b in steps {
+                for c in steps {
+                    for d in steps {
+                        let mut desktop = Desktop::new();
+                        for step in [a, b, c, d] {
+                            match step {
+                                Step::CapsLock => {}
+                                Step::ClickAway => desktop.click_another_window(),
+                                Step::ClickLauncher => desktop.click_the_launcher(),
+                                Step::Exit => desktop.window_exits(),
+                            }
+                            desktop.caps_lock();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_window_that_has_not_reported_focus_yet_is_brought_back() {
+        let mut state = WindowState::default();
+        state.opened(Some(5));
+        assert_eq!(state.action(Command::Toggle), WindowAction::Open);
+    }
+
+    #[test]
+    fn focus_reports_from_a_replaced_window_are_ignored() {
+        let mut state = WindowState::default();
+        state.opened(Some(1));
+        state.opened(Some(2));
+        state.action(Command::Focus { pid: 1, focused: true });
+        assert_eq!(state.action(Command::Toggle), WindowAction::Open);
+        state.action(Command::Focus { pid: 2, focused: true });
+        assert_eq!(state.action(Command::Toggle), WindowAction::Close);
+    }
+
+    #[test]
+    fn a_closed_window_forgets_its_focus() {
+        let mut state = state(true, true);
+        state.closed();
+        assert_eq!(state.action(Command::Toggle), WindowAction::Open);
+    }
+
+    #[test]
+    fn show_always_opens_a_new_window() {
+        for (open, focused) in [(false, false), (true, false), (true, true)] {
+            assert_eq!(state(open, focused).action(Command::Show), WindowAction::Open);
+        }
+    }
+
+    #[test]
+    fn toggle_closes_only_a_focused_window() {
+        assert_eq!(state(true, true).action(Command::Toggle), WindowAction::Close);
+        assert_eq!(state(true, false).action(Command::Toggle), WindowAction::Open);
+        assert_eq!(state(false, false).action(Command::Toggle), WindowAction::Open);
     }
 
     #[test]
     fn hide_only_acts_on_an_open_window() {
-        assert_eq!(window_action(Command::Hide, true), WindowAction::Close);
-        assert_eq!(window_action(Command::Hide, false), WindowAction::Nothing);
+        assert_eq!(state(true, true).action(Command::Hide), WindowAction::Close);
+        assert_eq!(state(true, false).action(Command::Hide), WindowAction::Close);
+        assert_eq!(state(false, false).action(Command::Hide), WindowAction::Nothing);
     }
 
     #[test]
     fn reload_quit_and_screenshot_do_not_depend_on_the_window() {
         for open in [true, false] {
-            assert_eq!(window_action(Command::Reload, open), WindowAction::Reload);
-            assert_eq!(window_action(Command::Quit, open), WindowAction::Exit);
-            assert_eq!(window_action(Command::Screenshot, open), WindowAction::Nothing);
+            assert_eq!(state(open, true).action(Command::Reload), WindowAction::Reload);
+            assert_eq!(state(open, true).action(Command::Quit), WindowAction::Exit);
+            assert_eq!(state(open, true).action(Command::Screenshot), WindowAction::Nothing);
         }
     }
 }

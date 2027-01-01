@@ -39,3 +39,17 @@ def test_adds_right_command_next_to_caps_lock(tmp_path):
         assert keyd.ensure("rightmeta", "C-A-M-r")
 
     assert run.call_args_list[0].kwargs["input"] == "[main]\nrightmeta = C-A-M-r\ncapslock = C-A-M-space\n"
+
+
+def test_fn_overload_declares_its_hold_layer(tmp_path):
+    config = tmp_path / "default.conf"
+    config.write_text("[main]\ncapslock = C-A-M-space\n")
+    keyd = Keyd()
+    keyd.CONFIG = str(config)
+    with patch("python_search.shortcut.keyd.subprocess.run") as run:
+        run.return_value.returncode = 0
+        assert keyd.ensure("fn", "overload(fn_hold, C-A-M-f)")
+
+    assert run.call_args_list[0].kwargs["input"] == (
+        "[main]\nfn = overload(fn_hold, C-A-M-f)\ncapslock = C-A-M-space\n\n[fn_hold]\n"
+    )

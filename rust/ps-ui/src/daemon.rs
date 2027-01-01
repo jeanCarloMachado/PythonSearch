@@ -14,6 +14,10 @@ pub enum Command {
     /// Capture the framebuffer to a PNG. Debug aid: it does not need macOS screen recording
     /// permission because it reads our own render target rather than the display.
     Screenshot,
+    /// Sent by a launcher window the Linux daemon started, whenever its keyboard focus changes.
+    /// The daemon cannot see the child window's focus itself, and needs it so `toggle` can tell a
+    /// window the user is looking at (hide it) from one buried behind others (bring it back).
+    Focus { pid: u32, focused: bool },
 }
 
 impl Command {
@@ -25,18 +29,31 @@ impl Command {
             "reload" => Some(Command::Reload),
             "quit" => Some(Command::Quit),
             "screenshot" => Some(Command::Screenshot),
-            _ => None,
+            other => {
+                let mut parts = other.split_whitespace();
+                if parts.next() != Some("focus") {
+                    return None;
+                }
+                let pid = parts.next()?.parse().ok()?;
+                let focused = match parts.next()? {
+                    "1" => true,
+                    "0" => false,
+                    _ => return None,
+                };
+                parts.next().is_none().then_some(Command::Focus { pid, focused })
+            }
         }
     }
 
-    pub fn as_str(self) -> &'static str {
+    pub fn as_string(self) -> String {
         match self {
-            Command::Show => "show",
-            Command::Hide => "hide",
-            Command::Toggle => "toggle",
-            Command::Reload => "reload",
-            Command::Quit => "quit",
-            Command::Screenshot => "screenshot",
+            Command::Show => "show".into(),
+            Command::Hide => "hide".into(),
+            Command::Toggle => "toggle".into(),
+            Command::Reload => "reload".into(),
+            Command::Quit => "quit".into(),
+            Command::Screenshot => "screenshot".into(),
+            Command::Focus { pid, focused } => format!("focus {pid} {}", u8::from(focused)),
         }
     }
 }
@@ -46,7 +63,7 @@ pub fn send(command: Command) -> Result<()> {
     let socket = ps_core::paths::daemon_socket();
     let mut stream = UnixStream::connect(&socket)
         .with_context(|| format!("no daemon listening on {}", socket.display()))?;
-    stream.write_all(command.as_str().as_bytes())?;
+    stream.write_all(command.as_string().as_bytes())?;
     stream.write_all(b"\n")?;
     Ok(())
 }
@@ -105,8 +122,10 @@ mod tests {
             Command::Reload,
             Command::Quit,
             Command::Screenshot,
+            Command::Focus { pid: 4242, focused: true },
+            Command::Focus { pid: 7, focused: false },
         ] {
-            assert_eq!(Command::parse(&format!("{}\n", command.as_str())), Some(command));
+            assert_eq!(Command::parse(&format!("{}\n", command.as_string())), Some(command));
         }
     }
 
@@ -114,5 +133,9 @@ mod tests {
     fn unknown_commands_are_ignored() {
         assert_eq!(Command::parse("open"), None);
         assert_eq!(Command::parse(""), None);
+        assert_eq!(Command::parse("focus"), None);
+        assert_eq!(Command::parse("focus abc 1"), None);
+        assert_eq!(Command::parse("focus 12 yes"), None);
+        assert_eq!(Command::parse("focus 12 1 extra"), None);
     }
 }

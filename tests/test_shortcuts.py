@@ -54,6 +54,12 @@ def test_right_alt_is_bound_to_the_keyd_combination(shortcut):
     assert keyd_remap(shortcut) == ("rightalt", "C-A-M-o")
 
 
+@pytest.mark.parametrize("shortcut", ["fn", "Fn", "FN"])
+def test_fn_tap_is_bound_to_the_keyd_combination(shortcut):
+    assert to_linux_accelerator(shortcut) == "<Control><Alt><Super>f"
+    assert keyd_remap(shortcut) == ("fn", "overload(fn_hold, C-A-M-f)")
+
+
 def test_keyd_remap_is_none_for_regular_shortcuts():
     assert keyd_remap("⌘⇧T") is None
 

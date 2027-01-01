@@ -213,11 +213,18 @@ mod tests {
     /// writing to the user's actual entries.
     struct FakeBinDir {
         dir: std::path::PathBuf,
+        /// Held for the test's lifetime. Writing a script while another test thread forks to run
+        /// its own lets the child inherit the open write handle, and exec then fails with "Text
+        /// file busy" (ETXTBSY); serializing these tests closes that window.
+        _serial: std::sync::MutexGuard<'static, ()>,
     }
+
+    static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     impl FakeBinDir {
         /// `body` is a POSIX shell script body; `$1 $2 ...` are `python_search`'s own arguments.
         fn new(body: &str) -> Self {
+            let serial = SERIAL.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             let dir = std::env::temp_dir().join(format!(
                 "ps-core-actions-test-{}-{:?}",
                 std::process::id(),
@@ -233,7 +240,7 @@ mod tests {
             std::fs::set_permissions(&script_path, std::fs::Permissions::from_mode(0o755))
                 .unwrap();
 
-            FakeBinDir { dir }
+            FakeBinDir { dir, _serial: serial }
         }
 
         fn actions(&self) -> Actions {

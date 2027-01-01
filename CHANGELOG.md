@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-01
+
+### Fixed
+- Linux: every Caps Lock press now shows or hides the Rust launcher. Before, a launcher window that had lost focus (hidden behind another window) was closed by the next press, so nothing appeared and a second press was needed. The launcher window now reports its focus to the `ps_ui` daemon, and `toggle` hides it only when it is focused; otherwise it brings up a fresh, focused window. Tests simulate Caps Lock across every sequence of focus changes, Esc, and repeated presses.
+- Rust tests: the fake `python_search` script tests no longer fail now and then with "Text file busy" when they run in parallel.
+
 ## 2026-12-27
 
 ### Fixed

@@ -12,7 +12,7 @@ Modifiers are ⌘ (Command, Super on Linux), ⌥ (Option/Alt), ⌃ (Control) and
 single key: a letter, a digit, punctuation, "Space", or ↩/⏎/⌤ for Return.
 
 "capslock" on its own binds the Caps Lock key, "right_command" the right Command (Super) key and "right_alt"
-the right Option (Alt) key and "fn" a lone tap of the Fn key (macOS only; Fn keeps working as a modifier).
+the right Option (Alt) key and "fn" a lone tap of the Fn key (Fn keeps working as a modifier).
 Linux desktops cannot bind any of these keys alone, so keyd remaps each to a combination (KEYD_REMAPS, see keyd.py) and
 the matching accelerator is bound instead.
 """
@@ -48,6 +48,11 @@ KEYD_RIGHT_ALT = "C-A-M-o"
 RIGHT_ALT_LINUX_ACCELERATOR = "<Control><Alt><Super>o"
 
 FN = "fn"
+# On Linux keyd sends this combination only when Fn is tapped alone; held, Fn activates the empty
+# FN_HOLD_LAYER so Fn+F1, Fn+arrows and Fn+Backspace keep their kernel (hid_apple) meaning.
+FN_HOLD_LAYER = "fn_hold"
+KEYD_FN = f"overload({FN_HOLD_LAYER}, C-A-M-f)"
+FN_LINUX_ACCELERATOR = "<Control><Alt><Super>f"
 
 # Karabiner-only bindings that fire on a lone modifier key; Linux desktops cannot bind those.
 MODIFIER_ONLY_SHORTCUTS = ("right_gui", "right_gui_shift")
@@ -138,6 +143,8 @@ def keyd_remap(shortcut: str) -> Optional[Tuple[str, str]]:
         return "rightmeta", KEYD_RIGHT_COMMAND
     if is_right_alt(shortcut):
         return "rightalt", KEYD_RIGHT_ALT
+    if is_fn(shortcut):
+        return "fn", KEYD_FN
     return None
 
 
@@ -147,8 +154,10 @@ def to_linux_accelerator(shortcut: str) -> Optional[str]:
 
     Returns None for shortcuts Linux cannot bind: a lone modifier key, or modifiers with no key.
     """
-    if shortcut in MODIFIER_ONLY_SHORTCUTS or is_fn(shortcut):
+    if shortcut in MODIFIER_ONLY_SHORTCUTS:
         return None
+    if is_fn(shortcut):
+        return FN_LINUX_ACCELERATOR
     if is_caps_lock(shortcut):
         return CAPS_LOCK_LINUX_ACCELERATOR
     if is_right_command(shortcut):

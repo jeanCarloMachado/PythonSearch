@@ -1,3 +1,4 @@
+import re
 import subprocess
 
 
@@ -27,6 +28,11 @@ class Keyd:
                     f"the {key} shortcut expects `{key} = {combination}`"
                 )
             return True
+
+        layer = re.match(r"overload\((\w+),", combination)
+        if layer and f"[{layer.group(1)}]" not in lines:
+            # keyd rejects an overload onto a layer that is not declared; an empty one passes keys through
+            lines += ["", f"[{layer.group(1)}]"]
 
         if "[main]" in lines:
             at = lines.index("[main]") + 1
